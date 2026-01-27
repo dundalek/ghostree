@@ -23,14 +23,14 @@ pub const must_draw_from_app_thread = true;
 
 /// GTK application ID
 pub const application_id = switch (builtin.mode) {
-    .Debug, .ReleaseSafe => "com.mitchellh.ghostty-debug",
-    .ReleaseFast, .ReleaseSmall => "com.mitchellh.ghostty",
+    .Debug, .ReleaseSafe => "com.dundalek.ghostree-debug",
+    .ReleaseFast, .ReleaseSmall => "com.dundalek.ghostree",
 };
 
 /// GTK object path
 pub const object_path = switch (builtin.mode) {
-    .Debug, .ReleaseSafe => "/com/mitchellh/ghostty_debug",
-    .ReleaseFast, .ReleaseSmall => "/com/mitchellh/ghostty",
+    .Debug, .ReleaseSafe => "/com/dundalek/ghostree_debug",
+    .ReleaseFast, .ReleaseSmall => "/com/dundalek/ghostree",
 };
 
 /// The GObject Application instance
