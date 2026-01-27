@@ -419,6 +419,30 @@ fn actionCommands(action: Action.Key) []const Command {
             .description = "Open a new tab.",
         }},
 
+        .new_child_tab => comptime &.{.{
+            .action = .new_child_tab,
+            .title = "New Child Tab",
+            .description = "Open a new tab as a child of the current tab in the tree hierarchy.",
+        }},
+
+        .outdent_tab => comptime &.{.{
+            .action = .outdent_tab,
+            .title = "Outdent Tab",
+            .description = "Move the current tab up one level in the tree hierarchy.",
+        }},
+
+        .indent_tab => comptime &.{.{
+            .action = .indent_tab,
+            .title = "Indent Tab",
+            .description = "Make the current tab a child of its preceding sibling.",
+        }},
+
+        .toggle_tab_collapse => comptime &.{.{
+            .action = .toggle_tab_collapse,
+            .title = "Toggle Tab Collapse",
+            .description = "Toggle the collapsed state of the current tab's children in the tree panel.",
+        }},
+
         .move_tab => comptime &.{
             .{
                 .action = .{ .move_tab = -1 },
@@ -436,6 +460,12 @@ fn actionCommands(action: Action.Key) []const Command {
             .action = .toggle_tab_overview,
             .title = "Toggle Tab Overview",
             .description = "Toggle the tab overview.",
+        }},
+
+        .toggle_tab_tree => comptime &.{.{
+            .action = .toggle_tab_tree,
+            .title = "Toggle Tab Tree",
+            .description = "Toggle between the tree tab panel and the tab bar.",
         }},
 
         .prompt_surface_title => comptime &.{.{

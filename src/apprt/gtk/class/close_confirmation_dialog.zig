@@ -176,6 +176,7 @@ pub const CloseConfirmationDialog = extern struct {
 pub const Target = enum(c_int) {
     app,
     tab,
+    tab_with_children,
     window,
     surface,
 
@@ -183,6 +184,7 @@ pub const Target = enum(c_int) {
         return switch (self) {
             .app => i18n._("Quit Ghostty?"),
             .tab => i18n._("Close Tab?"),
+            .tab_with_children => i18n._("Close Tab and Children?"),
             .window => i18n._("Close Window?"),
             .surface => i18n._("Close Split?"),
         };
@@ -192,6 +194,7 @@ pub const Target = enum(c_int) {
         return switch (self) {
             .app => i18n._("All terminal sessions will be terminated."),
             .tab => i18n._("All terminal sessions in this tab will be terminated."),
+            .tab_with_children => i18n._("All terminal sessions in this tab and its children will be terminated."),
             .window => i18n._("All terminal sessions in this window will be terminated."),
             .surface => i18n._("The currently running process in this split will be terminated."),
         };

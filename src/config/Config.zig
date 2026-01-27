@@ -2251,7 +2251,35 @@ keybind: Keybinds = .{},
 ///    overview or by keybind actions.
 ///
 /// Currently only supported on Linux (GTK).
-@"window-show-tab-bar": WindowShowTabBar = .auto,
+//
+// FORK-LOCAL: upstream default is `.auto`. This fork defaults to `.never`
+// because the tree tab panel (`window-show-tree-tab-panel`) replaces the
+// horizontal tab bar. Keep this divergence intentional across rebases.
+@"window-show-tab-bar": WindowShowTabBar = .never,
+
+/// Whether to show the tree tab panel.
+///
+/// Valid values:
+///
+///  - `always`
+///
+///    Always display the tree tab panel, even when there's only one tab.
+///
+///  - `auto` *(default)*
+///
+///    Automatically show and hide the tree tab panel. The panel is only
+///    shown when there are two or more tabs present.
+///
+///  - `never`
+///
+///    Never show the tree tab panel.
+///
+/// Currently only supported on Linux (GTK).
+//
+// FORK-LOCAL: option added by this fork for the tree tab panel. It reuses
+// the upstream `WindowShowTabBar` enum for its auto/never/always visibility
+// semantics; the enum name does not match this use but the values do.
+@"window-show-tree-tab-panel": WindowShowTabBar = .auto,
 
 /// Background color for the window titlebar. This only takes effect if
 /// window-theme is set to ghostty. Currently only supported in the GTK app
@@ -6594,6 +6622,11 @@ pub const Keybinds = struct {
                 alloc,
                 .{ .key = .{ .unicode = 't' }, .mods = .{ .ctrl = true, .shift = true } },
                 .{ .new_tab = {} },
+            );
+            try self.set.put(
+                alloc,
+                .{ .key = .{ .unicode = 't' }, .mods = .{ .ctrl = true, .alt = true, .shift = true } },
+                .{ .new_child_tab = {} },
             );
             try self.set.put(
                 alloc,

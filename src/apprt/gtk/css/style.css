@@ -181,3 +181,129 @@ label.resize-overlay {
   margin: 0;
   padding: 0;
 }
+
+/*
+ * Tab panel resize separator
+ */
+.window paned > separator {
+  min-width: 1px;
+  background-color: alpha(currentColor, 0.15);
+}
+
+/* Hide separator when panel is collapsed (revealer not revealed) */
+.window paned > .tab-tree-panel revealer:not(.revealed) ~ separator,
+.window paned:has(> .tab-tree-panel revealer:not(.revealed)) > separator {
+  min-width: 0;
+  opacity: 0;
+}
+
+/*
+ * GhosttyTabTreePanel - vertical tab panel styled like AdwTabBox
+ */
+.tab-tree-panel {
+  background-color: var(--headerbar-bg-color);
+}
+
+.tab-tree-panel:backdrop {
+  background-color: var(--headerbar-backdrop-color);
+  transition: background-color 200ms ease-out;
+}
+
+.tab-tree-panel listview {
+  background: none;
+  padding: 2px 6px;
+}
+
+.tab-tree-panel listview > row {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  background-color: transparent;
+  border: 0;
+}
+
+
+.tab-tree-panel listview > row:hover .tab-row {
+  background-color: alpha(currentColor, 0.07);
+}
+
+.tab-tree-panel listview > row:active .tab-row {
+  background-color: alpha(currentColor, 0.16);
+}
+
+.tab-tree-panel listview > row:selected .tab-row {
+  background-color: alpha(currentColor, 0.10);
+}
+
+.tab-tree-panel listview > row:selected:hover .tab-row {
+  background-color: alpha(currentColor, 0.13);
+}
+
+.tab-tree-panel listview > row:selected:active .tab-row {
+  background-color: alpha(currentColor, 0.19);
+}
+
+
+.tab-tree-panel .tab-row {
+  min-height: 26px;
+  padding: 4px;
+  border-radius: 9px;
+  transition: background 150ms ease-in-out;
+}
+
+.tab-tree-panel .tab-row button {
+  padding: 0;
+  margin: 0;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 99px;
+}
+
+/* Virtually expanded button - subtle highlight to indicate temporary expansion */
+.tab-tree-panel .tab-row button.virtually-expanded {
+  background-color: alpha(currentColor, 0.1);
+}
+
+/* Dragging state - dimmed appearance for the row being dragged */
+.tab-tree-panel .row-container.dragging .tab-row {
+  background-color: alpha(currentColor, 0.15);
+  opacity: 0.7;
+}
+
+.tab-tree-panel .row-container {
+  margin: 1px 0;
+  padding: 1px 0;
+}
+
+/* Hide default GTK drop indicator on scrolledwindow - we use custom row indicators */
+.tab-tree-panel scrolledwindow:drop(active) {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* Drag-and-drop visual feedback */
+.tab-tree-panel .row-container.drop-above {
+  box-shadow: 0 -2px 0 0 @accent_bg_color;
+}
+
+.tab-tree-panel .row-container.drop-below {
+  box-shadow: 0 2px 0 0 @accent_bg_color;
+}
+
+.tab-tree-panel .row-container.drop-as-child .tab-row {
+  outline: 2px solid @accent_bg_color;
+  outline-offset: -2px;
+}
+
+/* Left border indicator for nested tabs */
+.tab-tree-panel .row-container.nested {
+  border-left: 1px solid alpha(currentColor, 0.2);
+  padding-left: 1px;
+  transition: border-color 150ms ease-in-out;
+}
+
+.tab-tree-panel row:hover .row-container.nested,
+.tab-tree-panel row:active .row-container.nested,
+.tab-tree-panel row:selected .row-container.nested {
+  border-left-color: transparent;
+}

@@ -1,0 +1,47 @@
+using Gtk 4.0;
+
+template $GhosttyTabTreeRow: Box {
+  notify::item => $notify_item();
+
+  styles ["row-container"]
+  orientation: horizontal;
+
+  Box tab_row {
+    styles ["tab-row"]
+    spacing: 2;
+    hexpand: true;
+    orientation: horizontal;
+
+    Button expand_btn {
+      styles ["flat", "circular", "tab-expand"]
+      icon-name: "go-down-symbolic";
+      valign: center;
+      visible: false;
+      tooltip-text: _("Collapse");
+      clicked => $expand_clicked();
+    }
+
+    Image icon {
+      visible: false;
+    }
+
+    Label title {
+      xalign: 0;
+      hexpand: true;
+      ellipsize: end;
+    }
+
+    Label child_count_label {
+      styles ["dim-label"]
+      visible: false;
+    }
+
+    Button close_btn {
+      styles ["flat", "circular"]
+      icon-name: "window-close-symbolic";
+      valign: center;
+      tooltip-text: _("Close Tab");
+      clicked => $close_clicked();
+    }
+  }
+}

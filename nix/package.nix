@@ -29,7 +29,7 @@
   strip = optimize != "Debug" && optimize != "ReleaseSafe";
 in
   stdenv.mkDerivation (finalAttrs: {
-    pname = "ghostty";
+    pname = "ghostree";
     version = "1.3.1";
 
     # We limit source like this to try and reduce the amount of rebuilds as possible
@@ -136,6 +136,13 @@ in
         "x86_64-linux"
         "aarch64-linux"
       ];
-      mainProgram = "ghostty";
+      mainProgram = "ghostree";
+      # Ghostree installs alongside upstream Ghostty. Its app identity (binary,
+      # desktop entry, app-id, icon) is namespaced by the build, but non-identity
+      # files (share/ghostty, terminfo, completions, man, libghostty) keep their
+      # upstream paths and would collide in a shared profile. A lower priority
+      # (higher number) makes those yield to an installed `ghostty` instead of
+      # erroring; wrap with `lib.hiPrio` to make the fork's copies win instead.
+      priority = 10;
     };
   })

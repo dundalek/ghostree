@@ -704,6 +704,14 @@ pub const Application = extern struct {
 
             .new_tab => return Action.newTab(target),
 
+            .new_child_tab => return Action.newChildTab(target),
+
+            .outdent_tab => return Action.outdentTab(target),
+
+            .indent_tab => return Action.indentTab(target),
+
+            .toggle_tab_collapse => return Action.toggleTabCollapse(target),
+
             .new_window => try Action.newWindow(
                 self,
                 switch (target) {
@@ -752,6 +760,7 @@ pub const Application = extern struct {
             .toggle_fullscreen => Action.toggleFullscreen(target),
             .toggle_quick_terminal => return Action.toggleQuickTerminal(self),
             .toggle_tab_overview => return Action.toggleTabOverview(target),
+            .toggle_tab_tree => return Action.toggleTabTree(target),
             .toggle_window_decorations => return Action.toggleWindowDecorations(target),
             .toggle_command_palette => return Action.toggleCommandPalette(target),
             .toggle_split_zoom => return Action.toggleSplitZoom(target),
@@ -2218,6 +2227,92 @@ const Action = struct {
         }
     }
 
+    pub fn newChildTab(target: apprt.Target) bool {
+        switch (target) {
+            .app => {
+                log.warn("new child tab to app is unexpected", .{});
+                return false;
+            },
+
+            .surface => |core| {
+                const surface = core.rt_surface.surface;
+                const window = ext.getAncestor(
+                    Window,
+                    surface.as(gtk.Widget),
+                ) orelse {
+                    log.warn("surface is not in a window, ignoring new_child_tab", .{});
+                    return false;
+                };
+                window.newChildTab(core);
+                return true;
+            },
+        }
+    }
+
+    pub fn outdentTab(target: apprt.Target) bool {
+        switch (target) {
+            .app => {
+                log.warn("outdent tab to app is unexpected", .{});
+                return false;
+            },
+
+            .surface => |core| {
+                const surface = core.rt_surface.surface;
+                const window = ext.getAncestor(
+                    Window,
+                    surface.as(gtk.Widget),
+                ) orelse {
+                    log.warn("surface is not in a window, ignoring outdent_tab", .{});
+                    return false;
+                };
+                return window.outdentTab();
+            },
+        }
+    }
+
+    pub fn indentTab(target: apprt.Target) bool {
+        switch (target) {
+            .app => {
+                log.warn("indent tab to app is unexpected", .{});
+                return false;
+            },
+
+            .surface => |core| {
+                const surface = core.rt_surface.surface;
+                const window = ext.getAncestor(
+                    Window,
+                    surface.as(gtk.Widget),
+                ) orelse {
+                    log.warn("surface is not in a window, ignoring indent_tab", .{});
+                    return false;
+                };
+                return window.indentTab();
+            },
+        }
+    }
+
+    pub fn toggleTabCollapse(target: apprt.Target) bool {
+        switch (target) {
+            .app => {
+                log.warn("toggle tab collapse to app is unexpected", .{});
+                return false;
+            },
+
+            .surface => |core| {
+                const surface = core.rt_surface.surface;
+                const window = ext.getAncestor(
+                    Window,
+                    surface.as(gtk.Widget),
+                ) orelse {
+                    log.warn("surface is not in a window, ignoring toggle_tab_collapse", .{});
+                    return false;
+                };
+                window.toggleTabCollapse();
+                return true;
+            },
+        }
+    }
+
     pub fn newWindow(
         self: *Application,
         parent: ?*CoreSurface,
@@ -2735,6 +2830,25 @@ const Action = struct {
                 };
 
                 window.toggleWindowDecorations();
+                return true;
+            },
+        }
+    }
+
+    pub fn toggleTabTree(target: apprt.Target) bool {
+        switch (target) {
+            .app => return false,
+            .surface => |core| {
+                const surface = core.rt_surface.surface;
+                const window = ext.getAncestor(
+                    Window,
+                    surface.as(gtk.Widget),
+                ) orelse {
+                    log.warn("surface is not in a window, ignoring toggle_tab_tree", .{});
+                    return false;
+                };
+
+                window.toggleTabTree();
                 return true;
             },
         }

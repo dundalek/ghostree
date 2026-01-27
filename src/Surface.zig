@@ -5609,6 +5609,30 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
             {},
         ),
 
+        .new_child_tab => return try self.rt_app.performAction(
+            .{ .surface = self },
+            .new_child_tab,
+            {},
+        ),
+
+        .outdent_tab => return try self.rt_app.performAction(
+            .{ .surface = self },
+            .outdent_tab,
+            {},
+        ),
+
+        .indent_tab => return try self.rt_app.performAction(
+            .{ .surface = self },
+            .indent_tab,
+            {},
+        ),
+
+        .toggle_tab_collapse => return try self.rt_app.performAction(
+            .{ .surface = self },
+            .toggle_tab_collapse,
+            {},
+        ),
+
         .close_tab => |v| return try self.rt_app.performAction(
             .{ .surface = self },
             .close_tab,
@@ -5616,6 +5640,7 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
                 .this => .this,
                 .other => .other,
                 .right => .right,
+                .with_children => .with_children,
             },
         ),
 
@@ -5744,6 +5769,12 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
         .toggle_tab_overview => return try self.rt_app.performAction(
             .{ .surface = self },
             .toggle_tab_overview,
+            {},
+        ),
+
+        .toggle_tab_tree => return try self.rt_app.performAction(
+            .{ .surface = self },
+            .toggle_tab_tree,
             {},
         ),
 

@@ -88,6 +88,21 @@ pub const Action = union(Key) {
     /// the tab should be opened in a new window.
     new_tab,
 
+    /// Open a new tab as a child of the current tab in a tree hierarchy.
+    /// Only relevant for apprts that support tree-style tabs.
+    new_child_tab,
+
+    /// Outdent the current tab up one level in the tree hierarchy.
+    /// If at root level, this has no effect.
+    outdent_tab,
+
+    /// Indent the current tab to become a child of its preceding sibling.
+    /// If there is no preceding sibling, this has no effect.
+    indent_tab,
+
+    /// Toggle the collapsed state of the current tab's children in the tree panel.
+    toggle_tab_collapse,
+
     /// Closes the tab belonging to the currently focused split, or all other
     /// tabs, depending on the mode.
     close_tab: CloseTabMode,
@@ -107,6 +122,9 @@ pub const Action = union(Key) {
 
     /// Toggle tab overview.
     toggle_tab_overview,
+
+    /// Toggle between tree tab panel and tab bar.
+    toggle_tab_tree,
 
     /// Toggle whether window directions are shown.
     toggle_window_decorations,
@@ -348,12 +366,17 @@ pub const Action = union(Key) {
         quit,
         new_window,
         new_tab,
+        new_child_tab,
+        outdent_tab,
+        indent_tab,
+        toggle_tab_collapse,
         close_tab,
         new_split,
         close_all_windows,
         toggle_maximize,
         toggle_fullscreen,
         toggle_tab_overview,
+        toggle_tab_tree,
         toggle_window_decorations,
         toggle_quick_terminal,
         toggle_command_palette,
@@ -933,6 +956,8 @@ pub const CloseTabMode = enum(c_int) {
     other,
     /// Close all tabs to the right of the current tab.
     right,
+    /// Close the current tab and all its descendants recursively.
+    with_children,
 
     test "ghostty.h CloseTabMode" {
         try lib.checkGhosttyHEnum(CloseTabMode, "GHOSTTY_ACTION_CLOSE_TAB_MODE_");

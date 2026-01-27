@@ -534,6 +534,36 @@ pub const Action = union(enum) {
     /// Open a new tab.
     new_tab,
 
+    /// Open a new tab as a child of the current tab in a tree hierarchy.
+    ///
+    /// This is only supported on Linux with the vertical tabs panel enabled.
+    /// The new tab will appear nested under the current tab in the sidebar.
+    new_child_tab,
+
+    /// Outdent the current tab up one level in the tree hierarchy.
+    ///
+    /// If the tab has a parent, it becomes a sibling of its parent.
+    /// If the tab is already at root level, this action has no effect.
+    ///
+    /// This is only supported on Linux with the vertical tabs panel enabled.
+    outdent_tab,
+
+    /// Indent the current tab to become a child of its preceding sibling.
+    ///
+    /// The tab becomes a child of the tab immediately before it in the list.
+    /// If there is no preceding sibling, this action has no effect.
+    ///
+    /// This is only supported on Linux with the vertical tabs panel enabled.
+    indent_tab,
+
+    /// Toggle the collapsed state of the current tab.
+    ///
+    /// When a tab is collapsed, its children are hidden from the tree panel.
+    /// This action has no effect if the tab has no children.
+    ///
+    /// This is only supported on Linux with the vertical tabs panel enabled.
+    toggle_tab_collapse,
+
     /// Go to the previous tab.
     previous_tab,
 
@@ -568,6 +598,15 @@ pub const Action = union(enum) {
     /// version is 1.4 or newer. The current libadwaita version can be
     /// found by running `ghostty +version`.
     toggle_tab_overview,
+
+    /// Toggle between the tree tab panel and the tab bar.
+    ///
+    /// When the tree tab panel is visible, this will hide it and show the tab bar.
+    /// When the tab bar is visible, this will hide it and show the tree tab panel.
+    /// If both are hidden, this will show the tree tab panel.
+    ///
+    /// Only supported on Linux (GTK).
+    toggle_tab_tree,
 
     /// Change the title of the current focused surface via a pop-up prompt.
     prompt_surface_title,
@@ -1146,6 +1185,7 @@ pub const Action = union(enum) {
         this,
         other,
         right,
+        with_children,
 
         pub const default: CloseTabMode = .this;
     };
@@ -1377,12 +1417,17 @@ pub const Action = union(enum) {
             // come from. For example `new_window` needs to be sourced to
             // a surface so inheritance can be done correctly.
             .new_tab,
+            .new_child_tab,
+            .outdent_tab,
+            .indent_tab,
+            .toggle_tab_collapse,
             .previous_tab,
             .next_tab,
             .last_tab,
             .goto_tab,
             .move_tab,
             .toggle_tab_overview,
+            .toggle_tab_tree,
             .new_split,
             .goto_split,
             .goto_window,

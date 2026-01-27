@@ -26,6 +26,8 @@ const CloseConfirmationDialog = @import("close_confirmation_dialog.zig").CloseCo
 const SplitTree = @import("split_tree.zig").SplitTree;
 const Surface = @import("surface.zig").Surface;
 const Tab = @import("tab.zig").Tab;
+const TabTreePanel = @import("../tabtree/panel.zig").TabTreePanel;
+const tab_tree = @import("../tabtree/tree.zig");
 const DebugWarning = @import("debug_warning.zig").DebugWarning;
 const CommandPalette = @import("command_palette.zig").CommandPalette;
 const WeakRef = @import("../weak_ref.zig").WeakRef;
@@ -195,6 +197,36 @@ pub const Window = extern struct {
             );
         };
 
+        pub const @"tree-panel-autohide" = struct {
+            pub const name = "tree-panel-autohide";
+            const impl = gobject.ext.defineProperty(
+                name,
+                Self,
+                bool,
+                .{
+                    .default = true,
+                    .accessor = gobject.ext.typedAccessor(Self, bool, .{
+                        .getter = Self.getTreePanelAutohide,
+                    }),
+                },
+            );
+        };
+
+        pub const @"tree-panel-visible" = struct {
+            pub const name = "tree-panel-visible";
+            const impl = gobject.ext.defineProperty(
+                name,
+                Self,
+                bool,
+                .{
+                    .default = true,
+                    .accessor = gobject.ext.typedAccessor(Self, bool, .{
+                        .getter = Self.getTreePanelVisible,
+                    }),
+                },
+            );
+        };
+
         pub const @"toolbar-style" = struct {
             pub const name = "toolbar-style";
             const impl = gobject.ext.defineProperty(
@@ -224,6 +256,11 @@ pub const Window = extern struct {
         /// inherit whatever the config has. This allows overriding the
         /// config on a per-window basis.
         window_decoration: ?configpkg.WindowDecoration = null,
+
+        /// Tab bar and tree tab panel visibility overrides. These allow
+        /// toggling between the two UI modes on a per-window basis.
+        window_show_tab_bar: ?configpkg.WindowShowTabBar = null,
+        window_show_tree_tab_panel: ?configpkg.WindowShowTabBar = null,
 
         /// Binding group for our active tab.
         tab_bindings: *gobject.BindingGroup,
@@ -256,9 +293,19 @@ pub const Window = extern struct {
         /// setup by `setup-menu`.
         context_menu_page: ?*adw.TabPage = null,
 
+        /// Signal handler for pages model items-changed (tabbar reorder detection).
+        pages_changed_handler: c_ulong = 0,
+
+        /// Strong reference to the tab view's pages model. `AdwTabView` only
+        /// keeps a weak pointer to it, so we must hold our own reference for as
+        /// long as `pages_changed_handler` is connected, or the model (and the
+        /// handler with it) would be destroyed. Released in `dispose`.
+        pages: ?*gobject.Object = null,
+
         // Template bindings
         tab_overview: *adw.TabOverview,
         tab_bar: *adw.TabBar,
+        tab_panel: *TabTreePanel,
         tab_view: *adw.TabView,
         toolbar: *adw.ToolbarView,
         toast_overlay: *adw.ToastOverlay,
@@ -338,6 +385,19 @@ pub const Window = extern struct {
             self.as(gtk.Window).setTitle(title);
         }
 
+        // Connect to pages model items-changed to detect tabbar reorders.
+        // AdwTabBar's built-in drag bypasses our moveTab, so we need this
+        // to keep tree parent pointers in sync with flat tab order.
+        const pages = priv.tab_view.getPages();
+        priv.pages = pages.as(gobject.Object);
+        priv.pages_changed_handler = gio.ListModel.signals.items_changed.connect(
+            pages.as(gio.ListModel),
+            *Self,
+            pagesItemsChanged,
+            self,
+            .{},
+        );
+
         // We always sync our appearance at the end because loading our
         // config and such can affect our bindings which are setup initially
         // in initTemplate.
@@ -358,6 +418,10 @@ pub const Window = extern struct {
             .init("close", actionClose, null),
             .init("close-tab", actionCloseTab, s_variant_type),
             .init("new-tab", actionNewTab, null),
+            .init("new-child-tab", actionNewChildTab, null),
+            .init("outdent-tab", actionOutdentTab, null),
+            .init("indent-tab", actionIndentTab, null),
+            .init("toggle-tab-collapse", actionToggleTabCollapse, null),
             .init("new-window", actionNewWindow, null),
             .init("prompt-surface-title", actionPromptSurfaceTitle, null),
             .init("prompt-tab-title", actionPromptTabTitle, null),
@@ -413,6 +477,29 @@ pub const Window = extern struct {
         );
     }
 
+    /// Create a new tab as a child of the current tab in the tree hierarchy.
+    pub fn newChildTab(self: *Self, parent_: ?*CoreSurface) void {
+        const priv = self.private();
+        const parent_page = priv.tab_view.getSelectedPage() orelse return;
+        const new_page = self.newTabPage(parent_, .tab, .none);
+        tab_tree.setNewChildTabParent(new_page, parent_page);
+    }
+
+    /// Outdent the current tab up one level in the tree hierarchy.
+    pub fn outdentTab(self: *Self) bool {
+        return tab_tree.outdentSelectedTab(self.private().tab_view);
+    }
+
+    /// Indent the current tab to become a child of its preceding sibling.
+    pub fn indentTab(self: *Self) bool {
+        return tab_tree.indentSelectedTab(self.private().tab_view);
+    }
+
+    /// Toggle the collapsed state of the current tab.
+    pub fn toggleTabCollapse(self: *Self) void {
+        tab_tree.toggleSelectedTabCollapse(self.private().tab_view);
+    }
+
     fn newTabPage(
         self: *Self,
         parent_: ?*CoreSurface,
@@ -427,6 +514,10 @@ pub const Window = extern struct {
     ) *adw.TabPage {
         const priv: *Private = self.private();
         const tab_view = priv.tab_view;
+
+        // Get the currently selected page before creating the new tab.
+        // We use this for position calculation and to inherit the tree parent.
+        const current_page = tab_view.getSelectedPage();
 
         // Create our new tab object
         const tab = Tab.new(
@@ -454,7 +545,7 @@ pub const Window = extern struct {
         };
         const position = switch (config.@"window-new-tab-position") {
             .current => current: {
-                const selected = tab_view.getSelectedPage() orelse
+                const selected = current_page orelse
                     break :current tab_view.getNPages();
                 const current = tab_view.getPagePosition(selected);
                 break :current current + 1;
@@ -466,6 +557,9 @@ pub const Window = extern struct {
         // Add the page and select it
         const page = tab_view.insert(tab.as(gtk.Widget), position);
         tab_view.setSelectedPage(page);
+
+        // Inherit the tree parent from the current tab (making them siblings)
+        tab_tree.inheritTreeParent(tab, current_page);
 
         // Create some property bindings
         _ = tab.as(gobject.Object).bindProperty(
@@ -584,7 +678,12 @@ pub const Window = extern struct {
         const page = tab_view.getPage(tab.as(gtk.Widget));
         const pos = tab_view.getPagePosition(page);
 
-        // Move it
+        // Tree mode: move within siblings only, noop at boundaries
+        if (self.isTreeModeActive()) {
+            return tab_tree.moveTabTreeMode(tab, tab_view, page, amount);
+        }
+
+        // Flat mode: wrap around at boundaries
         const desired_pos: c_int = desired: {
             const initial: c_int = @intCast(pos + amount);
             const max = total - 1;
@@ -598,7 +697,16 @@ pub const Window = extern struct {
         assert(desired_pos >= 0);
         assert(desired_pos < total);
 
-        return tab_view.reorderPage(page, desired_pos) != 0;
+        // Adjust tree parent pointers for the move
+        const new_parent = tab_tree.prepareMoveTab(tab, tab_view, desired_pos);
+
+        tab_tree.suppressReorder(tab_view);
+        defer tab_tree.unsuppressReorder(tab_view);
+
+        if (tab_view.reorderPage(page, desired_pos) == 0) return false;
+
+        tab.setParentTabPage(new_parent);
+        return true;
     }
 
     pub fn toggleTabOverview(self: *Self) void {
@@ -667,6 +775,8 @@ pub const Window = extern struct {
             "tabs-autohide",
             "tabs-visible",
             "tabs-wide",
+            "tree-panel-autohide",
+            "tree-panel-visible",
             "toolbar-style",
             "titlebar-style",
         }) |key| {
@@ -920,6 +1030,34 @@ pub const Window = extern struct {
         self.syncAppearance();
     }
 
+    /// Toggle between tree tab panel and tab bar visibility.
+    pub fn toggleTabTree(self: *Self) void {
+        const priv = self.private();
+        const tree_visible = self.getWindowShowTreeTabPanel();
+        const bar_visible = self.getWindowShowTabBar();
+
+        switch (tree_visible) {
+            .always, .auto => {
+                // Tree panel is visible, switch to tab bar
+                priv.window_show_tree_tab_panel = .never;
+                priv.window_show_tab_bar = .auto;
+            },
+            .never => switch (bar_visible) {
+                .always, .auto => {
+                    // Tab bar is visible, switch to tree panel
+                    priv.window_show_tab_bar = .never;
+                    priv.window_show_tree_tab_panel = .auto;
+                },
+                .never => {
+                    // Both are hidden, show tree panel
+                    priv.window_show_tree_tab_panel = .auto;
+                },
+            },
+        }
+
+        self.syncAppearance();
+    }
+
     /// Get the currently selected tab as a Tab object.
     fn getSelectedTab(self: *Self) ?*Tab {
         const priv = self.private();
@@ -989,6 +1127,20 @@ pub const Window = extern struct {
         };
     }
 
+    fn getWindowShowTabBar(self: *Self) configpkg.WindowShowTabBar {
+        const priv = self.private();
+        if (priv.window_show_tab_bar) |v| return v;
+        if (priv.config) |v| return v.get().@"window-show-tab-bar";
+        return .auto;
+    }
+
+    fn getWindowShowTreeTabPanel(self: *Self) configpkg.WindowShowTabBar {
+        const priv = self.private();
+        if (priv.window_show_tree_tab_panel) |v| return v;
+        if (priv.config) |v| return v.get().@"window-show-tree-tab-panel";
+        return .auto;
+    }
+
     fn getTabsAutohide(self: *Self) bool {
         const priv = self.private();
         const config = if (priv.config) |v| v.get() else return true;
@@ -997,7 +1149,7 @@ pub const Window = extern struct {
             // If the titlebar style is tabs we cannot autohide.
             .tabs => false,
 
-            .native => switch (config.@"window-show-tab-bar") {
+            .native => switch (self.getWindowShowTabBar()) {
                 // Auto we always autohide... obviously.
                 .auto => true,
 
@@ -1025,7 +1177,7 @@ pub const Window = extern struct {
                 return true;
             },
             .native => {
-                return switch (config.@"window-show-tab-bar") {
+                return switch (self.getWindowShowTabBar()) {
                     .always, .auto => true,
                     .never => false,
                 };
@@ -1037,6 +1189,25 @@ pub const Window = extern struct {
         const priv = self.private();
         const config = if (priv.config) |v| v.get() else return true;
         return config.@"gtk-wide-tabs";
+    }
+
+    fn getTreePanelAutohide(self: *Self) bool {
+        return tab_tree.treePanelAutohide(self.getWindowShowTreeTabPanel());
+    }
+
+    fn getTreePanelVisible(self: *Self) bool {
+        return tab_tree.treePanelVisible(self.getWindowShowTreeTabPanel());
+    }
+
+    /// Returns true if tree mode is active (panel is actually visible).
+    /// Tree mode affects close and move tab behavior.
+    pub fn isTreeModeActive(self: *Self) bool {
+        const show = self.getWindowShowTreeTabPanel();
+        return switch (show) {
+            .never => false,
+            .always => true,
+            .auto => self.private().tab_view.getNPages() > 1,
+        };
     }
 
     fn getToolbarStyle(self: *Self) adw.ToolbarStyle {
@@ -1228,6 +1399,15 @@ pub const Window = extern struct {
         const priv = self.private();
 
         priv.command_palette.set(null);
+
+        if (priv.pages_changed_handler != 0) {
+            if (priv.pages) |pages| {
+                gobject.signalHandlerDisconnect(pages, priv.pages_changed_handler);
+                pages.unref();
+                priv.pages = null;
+            }
+            priv.pages_changed_handler = 0;
+        }
 
         if (priv.config) |v| {
             v.unref();
@@ -1429,6 +1609,14 @@ pub const Window = extern struct {
         const tab = gobject.ext.cast(Tab, child) orelse
             return @intFromBool(false);
 
+        // Check if this tab is marked for force close (e.g., closing as part
+        // of a tree close operation where user already confirmed).
+        if (tab.isForceClose()) {
+            tab.setForceClose(false);
+            priv.tab_view.closePageFinish(page, @intFromBool(true));
+            return @intFromBool(true);
+        }
+
         // If the tab says it doesn't need confirmation then we go ahead
         // and close immediately.
         if (!tab.getNeedsConfirmQuit()) {
@@ -1526,7 +1714,7 @@ pub const Window = extern struct {
     }
 
     fn tabViewPageDetached(
-        _: *adw.TabView,
+        tab_view: *adw.TabView,
         page: *adw.TabPage,
         _: c_int,
         self: *Self,
@@ -1547,6 +1735,13 @@ pub const Window = extern struct {
         // Remove the tree handlers
         if (tab.getSurfaceTree()) |tree| {
             self.disconnectSurfaceHandlers(tree);
+        }
+
+        // Handle tree re-parenting on detach (unless this is a tree transfer)
+        if (tab.isTreeTransfer()) {
+            tab.setTreeTransfer(false);
+        } else {
+            tab_tree.reparentChildrenOnDetach(tab_view, page, tab);
         }
     }
 
@@ -1603,6 +1798,18 @@ pub const Window = extern struct {
         self: *Self,
     ) callconv(.c) void {
         self.private().context_menu_page = page;
+    }
+
+    /// Handles pages model items-changed to detect tabbar reorders.
+    fn pagesItemsChanged(
+        _: *gio.ListModel,
+        _: c_uint,
+        removed: c_uint,
+        added: c_uint,
+        self: *Self,
+    ) callconv(.c) void {
+        if (removed != added or removed == 0) return;
+        tab_tree.handlePagesReorder(self.private().tab_view);
     }
 
     fn surfaceClipboardWrite(
@@ -1875,6 +2082,38 @@ pub const Window = extern struct {
         self.performBindingAction(.prompt_tab_title);
     }
 
+    fn actionNewChildTab(
+        _: *gio.SimpleAction,
+        _: ?*glib.Variant,
+        self: *Window,
+    ) callconv(.c) void {
+        self.performBindingAction(.new_child_tab);
+    }
+
+    fn actionOutdentTab(
+        _: *gio.SimpleAction,
+        _: ?*glib.Variant,
+        self: *Window,
+    ) callconv(.c) void {
+        self.performBindingAction(.outdent_tab);
+    }
+
+    fn actionIndentTab(
+        _: *gio.SimpleAction,
+        _: ?*glib.Variant,
+        self: *Window,
+    ) callconv(.c) void {
+        self.performBindingAction(.indent_tab);
+    }
+
+    fn actionToggleTabCollapse(
+        _: *gio.SimpleAction,
+        _: ?*glib.Variant,
+        self: *Window,
+    ) callconv(.c) void {
+        self.toggleTabCollapse();
+    }
+
     fn actionSplitRight(
         _: *gio.SimpleAction,
         _: ?*glib.Variant,
@@ -2061,6 +2300,7 @@ pub const Window = extern struct {
             gobject.ext.ensureType(SplitTree);
             gobject.ext.ensureType(Surface);
             gobject.ext.ensureType(Tab);
+            gobject.ext.ensureType(TabTreePanel);
             gtk.Widget.Class.setTemplateFromResource(
                 class.as(gtk.Widget.Class),
                 comptime gresource.blueprint(.{
@@ -2080,6 +2320,8 @@ pub const Window = extern struct {
                 properties.@"tabs-autohide".impl,
                 properties.@"tabs-visible".impl,
                 properties.@"tabs-wide".impl,
+                properties.@"tree-panel-autohide".impl,
+                properties.@"tree-panel-visible".impl,
                 properties.@"toolbar-style".impl,
                 properties.@"titlebar-style".impl,
             });
@@ -2087,6 +2329,7 @@ pub const Window = extern struct {
             // Bindings
             class.bindTemplateChildPrivate("tab_overview", .{});
             class.bindTemplateChildPrivate("tab_bar", .{});
+            class.bindTemplateChildPrivate("tab_panel", .{});
             class.bindTemplateChildPrivate("tab_view", .{});
             class.bindTemplateChildPrivate("toolbar", .{});
             class.bindTemplateChildPrivate("toast_overlay", .{});

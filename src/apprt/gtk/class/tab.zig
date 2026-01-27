@@ -16,6 +16,8 @@ const Application = @import("application.zig").Application;
 const SplitTree = @import("split_tree.zig").SplitTree;
 const Surface = @import("surface.zig").Surface;
 const TitleDialog = @import("title_dialog.zig").TitleDialog;
+const Window = @import("window.zig").Window;
+const tab_tree = @import("../tabtree/tree.zig");
 
 const log = std.log.scoped(.gtk_ghostty_window);
 
@@ -139,6 +141,31 @@ pub const Tab = extern struct {
                 },
             );
         };
+
+        pub const @"parent-tab-page" = struct {
+            pub const name = "parent-tab-page";
+            const impl = gobject.ext.defineProperty(
+                name,
+                Self,
+                ?*adw.TabPage,
+                .{
+                    .accessor = C.privateObjFieldAccessor("parent_tab_page"),
+                },
+            );
+        };
+
+        pub const collapsed = struct {
+            pub const name = "collapsed";
+            const impl = gobject.ext.defineProperty(
+                name,
+                Self,
+                bool,
+                .{
+                    .default = false,
+                    .accessor = C.privateShallowFieldAccessor("collapsed"),
+                },
+            );
+        };
     };
 
     pub const signals = struct {
@@ -167,6 +194,18 @@ pub const Tab = extern struct {
 
         /// The tooltip of this tab. This is usually bound to the active surface.
         tooltip: ?[:0]const u8 = null,
+
+        /// Parent tab's TabPage for tree hierarchy. Weak reference (owned by TabView).
+        parent_tab_page: ?*adw.TabPage = null,
+
+        /// Whether this tab's children are visually hidden in the tree view.
+        collapsed: bool = false,
+
+        /// Skip confirmation dialog when closing (set during tree close).
+        force_close: bool = false,
+
+        /// Page is being transferred as part of a tree move (skip re-parenting).
+        tree_transfer: bool = false,
 
         // Template bindings
         split_tree: *SplitTree,
@@ -321,6 +360,69 @@ pub const Tab = extern struct {
         return tab_view.getPage(self.as(gtk.Widget));
     }
 
+    /// Get the parent tab's TabPage, if any.
+    pub fn getParentTabPage(self: *Self) ?*adw.TabPage {
+        return self.private().parent_tab_page;
+    }
+
+    /// Set the parent tab's TabPage.
+    pub fn setParentTabPage(self: *Self, parent_page: ?*adw.TabPage) void {
+        self.private().parent_tab_page = parent_page;
+        self.as(gobject.Object).notifyByPspec(properties.@"parent-tab-page".impl.param_spec);
+    }
+
+    /// Get whether this tab's children are collapsed.
+    pub fn getCollapsed(self: *Self) bool {
+        return self.private().collapsed;
+    }
+
+    /// Set whether this tab's children are collapsed.
+    pub fn setCollapsed(self: *Self, collapsed_: bool) void {
+        const priv = self.private();
+        if (priv.collapsed == collapsed_) return;
+        priv.collapsed = collapsed_;
+        self.as(gobject.Object).notifyByPspec(properties.collapsed.impl.param_spec);
+    }
+
+    pub fn setForceClose(self: *Self, value: bool) void {
+        self.private().force_close = value;
+    }
+
+    pub fn isForceClose(self: *Self) bool {
+        return self.private().force_close;
+    }
+
+    pub fn setTreeTransfer(self: *Self, value: bool) void {
+        self.private().tree_transfer = value;
+    }
+
+    pub fn isTreeTransfer(self: *Self) bool {
+        return self.private().tree_transfer;
+    }
+
+    /// Check if this tab has any children in the tree hierarchy.
+    pub fn hasChildren(self: *Self) bool {
+        const tab_view = ext.getAncestor(adw.TabView, self.as(gtk.Widget)) orelse return false;
+        return tab_tree.hasChildren(self, tab_view);
+    }
+
+    /// Get all direct children of this tab in the tree hierarchy.
+    /// Caller must free the returned slice with the same allocator.
+    pub fn getChildren(self: *Self, allocator: std.mem.Allocator) error{OutOfMemory}![]const *Self {
+        const tab_view = ext.getAncestor(adw.TabView, self.as(gtk.Widget)) orelse return &.{};
+        return tab_tree.getChildren(self, tab_view, allocator);
+    }
+
+    /// Get the depth of this tab in the tree hierarchy (0 = root level).
+    pub fn getDepth(self: *Self) u32 {
+        return tab_tree.getDepth(self);
+    }
+
+    /// Close this tab and all its descendants recursively.
+    pub fn closeWithChildren(self: *Self, tab_view: *adw.TabView, page: *adw.TabPage) void {
+        tab_tree.closeWithChildren(self, tab_view, page);
+    }
+
     //---------------------------------------------------------------
     // Virtual methods
 
@@ -426,9 +528,25 @@ pub const Tab = extern struct {
         // Delegate to our parent to handle this, since this will emit
         // a close-page signal that the parent can intercept.
         switch (mode) {
-            .this => tab_view.closePage(page),
+            .this => {
+                // In tree mode, closing a tab with children shows confirmation
+                // and closes all descendants. In flat mode, children are re-parented.
+                const window = ext.getAncestor(Window, self.as(gtk.Widget));
+                const tree_mode_active = if (window) |w| w.isTreeModeActive() else false;
+
+                if (tree_mode_active) {
+                    tab_tree.confirmAndCloseWithChildren(tab_view, page);
+                } else {
+                    tab_view.closePage(page);
+                }
+            },
             .other => tab_view.closeOtherPages(page),
             .right => tab_view.closePagesAfter(page),
+            // Choosing "close with children" is itself an explicit, deliberate
+            // action, so it closes directly without re-prompting. The .this UI
+            // close path above confirms first since discarding child tabs there
+            // would otherwise be implicit.
+            .with_children => self.closeWithChildren(tab_view, page),
         }
     }
 
@@ -567,6 +685,8 @@ pub const Tab = extern struct {
                 properties.title.impl,
                 properties.@"title-override".impl,
                 properties.tooltip.impl,
+                properties.@"parent-tab-page".impl,
+                properties.collapsed.impl,
             });
 
             // Bindings

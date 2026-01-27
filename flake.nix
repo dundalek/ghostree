@@ -95,7 +95,12 @@
         ghostty-releasefast = pkgs.callPackage ./nix/package.nix (mkPkgArgs "ReleaseFast");
 
         ghostty = ghostty-releasefast;
-        default = ghostty;
+
+        # package.nix builds the rebranded fork (pname "ghostree"), which
+        # installs alongside an upstream Ghostty.
+        ghostree = ghostty-releasefast;
+
+        default = ghostree;
       });
 
     formatter = forAllPlatforms (pkgs: pkgs.alejandra);
@@ -140,6 +145,11 @@
       };
       debug = final: prev: {
         ghostty = final.callPackage ./nix/package.nix (mkPkgArgs "Debug");
+      };
+      # Adds a `ghostree` package without clobbering `ghostty`, so the fork can
+      # be installed alongside it. Built against the consumer's nixpkgs.
+      ghostree = final: prev: {
+        ghostree = final.callPackage ./nix/package.nix (mkPkgArgs "ReleaseFast");
       };
     };
   };

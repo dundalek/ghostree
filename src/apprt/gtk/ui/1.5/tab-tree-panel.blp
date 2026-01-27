@@ -1,0 +1,28 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $GhosttyTabTreePanel: Adw.Bin {
+  notify::view => $notify_view();
+  notify::autohide => $notify_autohide();
+  notify::panel-enabled => $notify_panel_enabled();
+
+  styles ["tab-tree-panel"]
+
+  Revealer revealer {
+    reveal-child: true;
+    transition-type: slide_right;
+    transition-duration: 200;
+
+    ScrolledWindow scrolled_window {
+      width-request: 200;
+      hscrollbar-policy: never;
+      vscrollbar-policy: automatic;
+
+      ListView list_view {
+        single-click-activate: true;
+        focusable: false;
+        can-focus: false;
+      }
+    }
+  }
+}
